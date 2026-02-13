@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>كلّه بجهدك</title>
+<style>
+    body { font-family: Arial, sans-serif; background: #f2f2f2; margin: 0; padding: 20px; }
+    h1 { text-align: center; color: #333; }
+    h2 { text-align: center; color: #555; font-weight: normal; }
+    #container { max-width: 900px; margin: 20px auto; background: #fff; padding: 20px; border-radius: 8px; }
+    #videoSection, #wordsSection { margin-top: 20px; }
+    input[type="text"] { width: 80%; padding: 10px; font-size: 16px; }
+    button { padding: 10px 15px; font-size: 16px; margin-left: 10px; cursor: pointer; }
+    #wordsList { margin-top: 10px; }
+    .videoFolder { margin-top: 15px; border-top: 1px solid #ddd; padding-top: 10px; }
+    .wordItem { margin: 5px 0; }
+</style>
+</head>
+<body>
+
+<div id="container">
+    <h1>كلّه بجهدك</h1>
+    <h2>Never Give Up — Your Time Is Now</h2>
+
+    <div id="inputSection">
+        <input type="text" id="youtubeURL" placeholder="الصق رابط الفيديو هنا...">
+        <button id="loadVideo">ابدأ التعلم</button>
+    </div>
+
+    <div id="videoSection" style="display:none;">
+        <iframe id="youtubeVideo" width="100%" height="400" frameborder="0" allowfullscreen></iframe>
+        <div style="margin-top:10px;">
+            <button id="micBtn">🎤 ترجم كلمة</button>
+        </div>
+    </div>
+
+    <div id="wordsSection" style="display:none;">
+        <h3>قائمة الكلمات</h3>
+        <div id="wordsList"></div>
+        <div style="margin-top:10px;">
+            <button id="exportBtn">تصدير الكلمات</button>
+            <button id="importBtn">استيراد كلمات</button>
+            <input type="file" id="importFile" style="display:none;">
+        </div>
+    </div>
+</div>
+
+<script>
+let currentVideoID = "";
+let wordsData = {};
+
+function saveToLocal() {
+    localStorage.setItem('wordsData', JSON.stringify(wordsData));
+}
+
+function loadFromLocal() {
+    let data = localStorage.getItem('wordsData');
+    if(data) wordsData = JSON.parse(data);
+}
+
+document.getElementById('loadVideo').addEventListener('click', () => {
+    let url = document.getElementById('youtubeURL').value;
+    if(!url) return alert('الصق رابط الفيديو أولاً!');
+    let videoID = url.split('v=')[1]?.split('&')[0];
+    if(!videoID) return alert('رابط غير صالح!');
+    currentVideoID = videoID;
+    document.getElementById('youtubeVideo').src = `https://www.youtube.com/embed/${videoID}?enablejsapi=1`;
+    document.getElementById('videoSection').style.display = 'block';
+    document.getElementById('wordsSection').style.display = 'block';
+    if(!wordsData[currentVideoID]) wordsData[currentVideoID] = [];
+    renderWords();
+});
+
+function renderWords() {
+    let container = document.getElementById('wordsList');
+    container.innerHTML = '';
+    wordsData[currentVideoID].forEach(item => {
+        let div = document.createElement('div');
+        div.className = 'wordItem';
+        div.textContent = `${item.word} — ${item.translation}`;
+        container.appendChild(div);
+    });
+}
+
+document.getElementById('micBtn').addEventListener('click', () => {
+    if(!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
+        return alert('الميكروفون غير مدعوم في هذا المتصفح!');
+    }
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = new SpeechRecognition();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.start();
+
+    recognition.onresult = async (event) => {
+        let word = event.results[0][0].transcript.trim();
+        let translation = await translateWord(word);
+        wordsData[currentVideoID].push({word, translation});
+        saveToLocal();
+        renderWords();
+    };
+});
+
+async function translateWord(word) {
+    const apiKey = "PUT_YOUR_API_KEY_HERE"; // ضع مفتاحك هنا
+    const url = `https://translation.googleapis.com/language/translate/v2?key=${apiKey}`;
+    const response = await fetch(url, {
+        method: "POST",
+        body: JSON.stringify({q: word, target: "ar"}),
+        headers: { "Content-Type": "application/json" }
+    });
+    const data = await response.json();
+    return data.data.translations[0].translatedText;
+}
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+    let dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(wordsData));
+    let dlAnchor = document.createElement('a');
+    dlAnchor.setAttribute("href", dataStr);
+    dlAnchor.setAttribute("download","words.json");
+    dlAnchor.click();
+});
+
+document.getElementById('importBtn').addEventListener('click', () => {
+    document.getElementById('importFile').click();
+});
+
+document.getElementById('importFile').addEventListener('change', (e) => {
+    let file = e.target.files[0];
+    let reader = new FileReader();
+    reader.onload = function(evt) {
+        let imported = JSON.parse(evt.target.result);
+        wordsData = imported;
+        renderWords();
+        saveToLocal();
+    }
+    reader.readAsText(file);
+});
+
+loadFromLocal();
+</script>
+
+</body>
+</html>
